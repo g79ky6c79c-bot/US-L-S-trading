@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hedge Fund Pro Terminal</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* --- CSS STYLE : DARK THEME HEDGE FUND --- */
+        :root { 
+            --bg: #0b0e11; 
+            --panel: #151a21; 
+            --border: #2d3436;
+            --text: #e2e8f0; 
+            --green: #00c087; 
+            --red: #ff3b30; 
+            --purple: #9d4edd; 
+            --blue: #007aff; 
+        }
+        
+        body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 20px; margin: 0; }
+        .container { max-width: 1600px; margin: 0 auto; }
+        
+        /* HEADER */
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; border-bottom: 1px solid var(--border); padding-bottom: 20px; }
+        h1 { margin: 0; font-size: 1.6rem; color: white; display:flex; align-items:center; gap:12px; text-transform:uppercase; letter-spacing:1px; }
+        .live-indicator { width: 12px; height: 12px; background-color: var(--green); border-radius: 50%; box-shadow: 0 0 10px var(--green); }
+        
+        /* CONTROLS */
+        .controls { display: flex; gap: 10px; }
+        select, button { padding: 10px 18px; border-radius: 6px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); font-size: 0.9rem; transition: 0.2s; }
+        select { background: var(--panel); color: white; outline: none; }
+        
+        #btn-toggle.stopped { background: var(--green); color: #00332a; border-color: var(--green); }
+        #btn-toggle.stopped:hover { background: #00a070; }
+        
+        #btn-toggle.running { background: var(--red); color: white; border-color: var(--red); box-shadow: 0 0 15px rgba(255, 59, 48, 0.3); }
+        
+        .btn-reset { background: var(--panel); color: #8b9bb4; }
+        .btn-reset:hover { border-color: var(--red); color: var(--red); }
+
+        /* KPI CARDS */
+        .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 20px; }
+        .card { background: var(--panel); padding: 20px; border-radius: 8px; border: 1px solid var(--border); box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        
+        .card-label { color: #8b9bb4; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 8px; font-weight: 700; letter-spacing: 0.5px; }
+        .card-val { font-size: 2rem; font-weight: 700; color: white; }
+        
+        /* PnL Badges */
+        .pnl-badge { font-size: 1rem; margin-left: 10px; padding: 4px 8px; border-radius: 4px; vertical-align: middle; display: inline-block; }
+        .pos { color: var(--green); background: rgba(0, 192, 135, 0.1); } 
+        .neg { color: var(--red); background: rgba(255, 59, 48, 0.1); }
+
+        /* EXPOSURE DETAIL (Long vs Short) */
+        .exposure-detail { display: flex; justify-content: space-between; font-size: 0.9rem; margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,0.05); }
+        .exp-long { color: var(--green); }
+        .exp-short { color: var(--purple); }
+
+        /* GRID LAYOUT */
+        .main-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+
+        /* TABLES */
+        table { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 0.9rem; }
+        th { text-align: left; color: #8b9bb4; padding: 12px 10px; border-bottom: 1px solid var(--border); font-size: 0.75rem; text-transform: uppercase; }
+        td { padding: 12px 10px; border-bottom: 1px solid var(--border); }
+        tr:last-child td { border-bottom: none; }
+        
+        /* Position Badges */
+        .badge-type { padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 0.7rem; text-transform: uppercase; }
+        .badge-long { background: rgba(0, 192, 135, 0.15); color: var(--green); border: 1px solid rgba(0, 192, 135, 0.3); }
+        .badge-short { background: rgba(157, 78, 221, 0.15); color: var(--purple); border: 1px solid rgba(157, 78, 221, 0.3); }
+        
+        /* Close Button */
+        .btn-close { padding: 5px 10px; font-size: 0.7rem; background: rgba(255,255,255,0.05); color: #ccc; border: 1px solid var(--border); }
+        .btn-close:hover { background: var(--red); color: white; border-color: var(--red); }
+
+        /* SCROLLBAR */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1><div class="live-indicator"></div> QUANT DESK <span style="color:#555; font-weight:300;">| PRO TERMINAL</span></h1>
+        <div class="controls">
+            <select id="universe">
+                <option value="crypto"> Crypto (Live 24/7)</option>
+                <option value="hedge_fund_100"> Hedge Fund 100 (Actions)</option>
+            </select>
+            <button id="btn-toggle" class="stopped" onclick="toggleBot()"> START ENGINE</button>
+            <button class="btn-reset" onclick="resetPortfolio()">↺ RESET</button>
+        </div>
+    </div>
+
+    <div class="kpi-row">
+        <div class="card">
+            <div class="card-label">Net Liquidation Value</div>
+            <div class="card-val"><span id="val-total">$10,000.00</span></div>
+            <div id="pnl-container" style="margin-top:8px;">
+                <span class="pnl-badge">--</span>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-label">Available Cash</div>
+            <div class="card-val" id="val-cash">$10,000.00</div>
+            <div style="font-size:0.8rem; color:#666; margin-top:5px;">Buying Power</div>
+        </div>
+        
+        <div class="card">
+            <div class="card-label">Market Exposure (Net)</div>
+            <div class="card-val" id="val-net-exposure">$0.00</div>
+            
+            <div id="exposure-details" class="exposure-detail">
+                <span class="exp-long">Long: $0</span>
+                <span class="exp-short">Short: $0</span>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-label">Active Positions</div>
+            <div class="card-val" id="val-pos-count">0</div>
+            <div style="font-size:0.8rem; color:#666; margin-top:5px;">Open Orders</div>
+        </div>
+    </div>
+
+    <div class="main-grid">
+        <div style="display:flex; flex-direction:column; gap:20px;">
+            
+            <div class="card" style="height: 320px;">
+                <div class="card-label">Portfolio Equity Curve</div>
+                <div style="height: 100%; width: 100%;">
+                    <canvas id="chart"></canvas>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-label">Active Positions Register</div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th width="50">Type</th>
+                            <th>Asset</th>
+                            <th>Entry Price</th>
+                            <th>Current Price</th>
+                            <th>Qty</th>
+                            <th>Unrealized P&L</th>
+                            <th style="text-align:right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pos-table">
+                        <tr><td colspan="7" style="text-align:center; padding:30px; color:#636e72;">No open positions. Scanner is running...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="card">
+                <div class="card-label">Live Market Scanner (RSI + MACD)</div>
+                <table>
+                    <thead><tr><th>Ticker</th><th>Price</th><th>RSI (14)</th><th>Detected Signal</th></tr></thead>
+                    <tbody id="scan-table"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Execution Log</div>
+            <div style="height: 650px; overflow-y: auto;">
+                <table id="log-table"></table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- CONFIGURATION ---
+    // Correspond aux noms dans le code Python
+    const universes = {
+        'crypto': ['BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD', 'DOGE-USD', 'BNB-USD', 'ADA-USD', 'LINK-USD', 'LTC-USD', 'BCH-USD'],
+        'hedge_fund_100': [
+            'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'JPM', 'V', 'LLY', 
+            'AVGO', 'PG', 'MA', 'HD', 'CVX', 'MRK', 'ABBV', 'KO', 'PEP', 'COST',
+            'AMD', 'NFLX', 'INTC', 'WFC', 'BAC', 'DIS', 'CRM', 'ADBE', 'XOM', 'GS'
+        ]
+    };
+
+    let intervalId = null;
+    let chartInstance = null;
+    const INITIAL_CAPITAL = 10000;
+
+    // --- CONTROLLER FUNCTIONS ---
+
+    function toggleBot() {
+        const btn = document.getElementById('btn-toggle');
+        
+        if (intervalId) {
+            // STOP
+            clearInterval(intervalId);
+            intervalId = null;
+            btn.innerText = "START ENGINE";
+            btn.className = "stopped";
+        } else {
+            // START
+            runCycle(); // Premier appel immédiat
+            intervalId = setInterval(runCycle, 4000); // Boucle toutes les 4 sec
+            btn.innerText = "STOP ENGINE";
+            btn.className = "running";
+        }
+    }
+
+    async function runCycle() {
+        const uni = document.getElementById('universe').value;
+        try {
+            const res = await fetch('/api/run', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({tickers: universes[uni]})
+            });
+            const data = await res.json();
+            if(data) updateUI(data);
+        } catch(e) { 
+            console.error("Connection Error:", e); 
+        }
+    }
+
+    async function closePosition(ticker, currentPrice) {
+        if(!confirm(`Force Close position on ${ticker}?`)) return;
+        try {
+            const res = await fetch('/api/close_position', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ticker: ticker, price: currentPrice})
+            });
+            // On force un rafraichissement immédiat
+            runCycle(); 
+        } catch(e) { alert("Error closing: " + e); }
+    }
+
+    async function resetPortfolio() {
+        if(!confirm("⚠️ WARNING: This will reset your portfolio to $10,000.\nContinue?")) return;
+        await fetch('/api/reset', {method:'POST'});
+        location.reload();
+    }
+
+    // --- UI UPDATE CORE ---
+
+    function updateUI(data) {
+        const p = data.portfolio;
+
+        // 1. UPDATE KPI CARDS
+        
+        // Total Value
+        document.getElementById('val-total').innerText = formatCurrency(data.total_value);
+        
+        // PnL Badge
+        const pnlVal = data.total_value - INITIAL_CAPITAL;
+        const pnlPct = (pnlVal / INITIAL_CAPITAL) * 100;
+        const colorClass = pnlVal >= 0 ? "pos" : "neg";
+        const sign = pnlVal >= 0 ? "+" : "";
+        document.getElementById('pnl-container').innerHTML = `
+            <span class="pnl-badge ${colorClass}">
+                ${sign}${pnlVal.toFixed(2)}$ (${sign}${pnlPct.toFixed(2)}%)
+            </span>`;
+
+        // Cash
+        document.getElementById('val-cash').innerText = formatCurrency(p.cash);
+        
+        // Market Exposure (Split View)
+        // Les valeurs long_val et short_val viennent de la modif Python précédente
+        // Si elles sont undefined (vieux code), on met 0 par sécurité
+        const longV = data.long_val || 0;
+        const shortV = data.short_val || 0; 
+        const netV = data.stock_value;
+
+        document.getElementById('val-net-exposure').innerText = formatCurrency(netV);
+        document.getElementById('exposure-details').innerHTML = `
+            <span class="exp-long">L: ${formatCurrency(longV)}</span>
+            <span class="exp-short">S: ${formatCurrency(shortV)}</span>
+        `;
+        
+        // Count
+        document.getElementById('val-pos-count').innerText = data.positions.length;
+
+        // 2. POSITIONS TABLE
+        const posTab = document.getElementById('pos-table');
+        if (data.positions.length === 0) {
+            posTab.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px; color:#636e72;">No open positions.</td></tr>';
+        } else {
+            posTab.innerHTML = "";
+            data.positions.forEach(pos => {
+                const pnlClass = pos.pnl_val >= 0 ? "pos" : "neg"; // Couleur verte/rouge pour PnL
+                const badgeClass = pos.type === 'LONG' ? 'badge-long' : 'badge-short';
+                const pnlSign = pos.pnl_val >= 0 ? "+" : "";
+                
+                // Gestion affichage Quantité (Négatif si Short)
+                const displayQty = pos.type === 'SHORT' ? -Math.abs(pos.qty) : pos.qty;
+
+                posTab.innerHTML += `
+                    <tr>
+                        <td><span class="badge-type ${badgeClass}">${pos.type}</span></td>
+                        <td style="font-weight:700; color:white;">${pos.ticker}</td>
+                        <td>$${pos.entry.toFixed(2)}</td>
+                        <td>$${pos.current.toFixed(2)}</td>
+                        <td style="color:${pos.type==='SHORT'?'#9d4edd':'#e2e8f0'}">${displayQty}</td>
+                        <td class="${pnlClass}" style="font-weight:bold;">
+                            ${pnlSign}${pos.pnl_val.toFixed(2)}$ <span style="font-size:0.8em; opacity:0.8;">(${pnlSign}${pos.pnl_pct.toFixed(2)}%)</span>
+                        </td>
+                        <td style="text-align:right;">
+                            <button class="btn-close" onclick="closePosition('${pos.ticker}', ${pos.current})">CLOSE ✖</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        // 3. SCANNER TABLE
+        const scanTab = document.getElementById('scan-table');
+        scanTab.innerHTML = "";
+        data.scan.forEach(s => {
+            // Mise en forme du status
+            let statusHtml = `<span style="color:#444; font-size:0.8em;">Wait</span>`;
+            if(s.status.includes("LONG")) statusHtml = `<span style="color:var(--green); font-weight:bold;">${s.status}</span>`;
+            if(s.status.includes("SHORT")) statusHtml = `<span style="color:var(--purple); font-weight:bold;">${s.status}</span>`;
+
+            // RSI Color
+            let rsiColor = 'inherit';
+            if(s.rsi < 35) rsiColor = 'var(--green)';
+            if(s.rsi > 65) rsiColor = 'var(--red)';
+
+            scanTab.innerHTML += `<tr>
+                <td><b>${s.ticker}</b></td>
+                <td>$${s.price}</td>
+                <td style="color:${rsiColor}">${s.rsi}</td>
+                <td>${statusHtml}</td>
+            </tr>`;
+        });
+
+        // 4. LOGS TABLE
+        const logTab = document.getElementById('log-table');
+        logTab.innerHTML = "";
+        p.logs.forEach(l => {
+            let color = '#888';
+            if(l.type.includes('LONG')) color = 'var(--green)';
+            if(l.type.includes('SHORT')) color = 'var(--purple)';
+            
+            logTab.innerHTML += `<tr>
+                <td style="color:#555; font-size:0.75rem; width:60px;">${l.time}</td>
+                <td style="font-weight:bold; color:${color}; width:80px;">${l.type}</td>
+                <td style="color:#ccc;">${l.msg}</td>
+            </tr>`;
+        });
+
+        // 5. CHART UPDATE
+        updateChart(p.history, pnlVal);
+    }
+
+    // --- CHART HELPER ---
+    function updateChart(historyData, currentPnL) {
+        const ctx = document.getElementById('chart').getContext('2d');
+        
+        // Couleur de la ligne selon si on gagne ou perd
+        const lineColor = currentPnL >= 0 ? '#00c087' : '#ff3b30';
+        const areaColor = currentPnL >= 0 ? 'rgba(0, 192, 135, 0.1)' : 'rgba(255, 59, 48, 0.1)';
+
+        if(chartInstance) {
+            chartInstance.destroy();
+        }
+
+        chartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: historyData.map(h => h.time),
+                datasets: [{
+                    label: 'Equity',
+                    data: historyData.map(h => h.value),
+                    borderColor: lineColor,
+                    backgroundColor: areaColor,
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.2, // Courbe un peu lissée
+                    pointRadius: 0,
+                    pointHoverRadius: 4
+                }]
+            },
+            options: {
+                animation: false, // Important pour la performance en temps réel
+                maintainAspectRatio: false,
+                plugins: { legend: {display:false}, tooltip: {mode: 'index', intersect: false} },
+                scales: { 
+                    x: { display: false }, 
+                    y: { 
+                        grid: { color: 'rgba(255,255,255,0.05)' },
+                        ticks: { color: '#666', font: {size: 10} }
+                    } 
+                },
+                interaction: { mode: 'nearest', axis: 'x', intersect: false }
+            }
+        });
+    }
+
+    // --- UTILS ---
+    function formatCurrency(val) {
+        return "$" + val.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+</script>
+
+</body>
+</html>
